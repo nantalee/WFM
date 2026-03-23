@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WFM Florida — Yard Sign Volunteer Sign-Up</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #f5f5f5; color: #333;
+    }
+    header {
+      background: linear-gradient(135deg, #1a3a5c 0%, #2c5f8a 100%);
+      color: #fff; text-align: center; padding: 20px 16px;
+    }
+    header h1 { font-size: 1.5rem; font-weight: 700; margin-bottom: 6px; }
+    header p { font-size: 0.92rem; opacity: 0.85; max-width: 720px; margin: 0 auto; }
+
+    .stats-bar {
+      display: flex; justify-content: center; gap: 28px; flex-wrap: wrap;
+      background: #fff; border-bottom: 1px solid #e0e0e0; padding: 10px 16px; font-size: 0.88rem;
+    }
+    .stats-bar span { color: #555; }
+    .stats-bar strong { color: #1a3a5c; }
+
+    #map { width: 100%; height: calc(100vh - 200px); min-height: 450px; }
+
+    /* Filter panel */
+    .filter-panel {
+      position: absolute; top: 10px; right: 10px; z-index: 1000;
+      background: #fff; padding: 12px 14px; border-radius: 10px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.2); display: flex; flex-direction: column; gap: 8px;
+      max-width: 220px;
+    }
+    .filter-panel label {
+      font-size: 0.78rem; font-weight: 700; color: #444; text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .filter-panel select {
+      padding: 6px 8px; border: 1px solid #ccc; border-radius: 6px; font-size: 0.85rem;
+      width: 100%; background: #fff;
+    }
+    .filter-panel .reset-btn {
+      background: none; border: none; color: #1a3a5c; font-size: 0.8rem;
+      cursor: pointer; text-decoration: underline; text-align: center; padding: 2px 0;
+    }
+    .filter-panel .reset-btn:hover { color: #e74c3c; }
+
+    /* Legend */
+    .legend {
+      background: #fff; padding: 10px 14px; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.2); font-size: 0.78rem; line-height: 1.7;
+      max-height: 280px; overflow-y: auto;
+    }
+    .legend h4 { margin-bottom: 4px; font-size: 0.82rem; }
+    .legend i {
+      display: inline-block; width: 12px; height: 12px; border-radius: 50%;
+      margin-right: 5px; vertical-align: middle;
+    }
+    .legend .district-section { margin-bottom: 4px; }
+
+    /* Popup styling */
+    .popup-content h3 { font-size: 1rem; margin-bottom: 6px; color: #1a3a5c; }
+    .popup-content .loc-detail {
+      font-size: 0.85rem; color: #666; margin-bottom: 10px;
+    }
+    .popup-content .loc-detail span { display: block; }
+    .popup-content .district-badge {
+      display: inline-block; background: #e8eaf6; color: #1a3a5c;
+      padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: 600;
+    }
+    .signup-form label {
+      display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 3px; color: #444;
+    }
+    .signup-form input {
+      width: 100%; padding: 7px 10px; border: 1px solid #ccc; border-radius: 5px;
+      font-size: 0.85rem; margin-bottom: 8px;
+    }
+    .signup-form input:focus, .signup-form textarea:focus {
+      outline: none; border-color: #1a3a5c; box-shadow: 0 0 0 2px rgba(26,58,92,0.15);
+    }
+    .signup-form textarea {
+      width: 100%; padding: 7px 10px; border: 1px solid #ccc; border-radius: 5px;
+      font-size: 0.85rem; margin-bottom: 8px; font-family: inherit; resize: vertical;
+      min-height: 48px;
+    }
+    .signup-form button {
+      width: 100%; padding: 9px; background: #1a3a5c; color: #fff; border: none;
+      border-radius: 5px; font-size: 0.9rem; font-weight: 600; cursor: pointer;
+      transition: background 0.2s;
+    }
+    .signup-form button:hover { background: #24507a; }
+    .signup-form button:disabled { background: #999; cursor: not-allowed; }
+    .signup-success {
+      background: #e8f5e9; color: #2e7d32; padding: 10px; border-radius: 5px;
+      font-size: 0.85rem; text-align: center; font-weight: 600;
+    }
+    .signup-error {
+      background: #fbe9e7; color: #c62828; padding: 10px; border-radius: 5px;
+      font-size: 0.85rem; text-align: center;
+    }
+
+    footer {
+      text-align: center; padding: 12px; font-size: 0.8rem; color: #888;
+      background: #fff; border-top: 1px solid #e0e0e0;
+    }
+
+    /* Cluster overrides */
+    .marker-cluster-small { background-color: rgba(26,58,92,0.3); }
+    .marker-cluster-small div { background-color: rgba(26,58,92,0.6); color: #fff; }
+    .marker-cluster-medium { background-color: rgba(26,58,92,0.4); }
+    .marker-cluster-medium div { background-color: rgba(26,58,92,0.7); color: #fff; }
+    .marker-cluster-large { background-color: rgba(26,58,92,0.5); }
+    .marker-cluster-large div { background-color: rgba(26,58,92,0.8); color: #fff; }
+
+    @media (max-width: 600px) {
+      header h1 { font-size: 1.15rem; }
+      header p { font-size: 0.82rem; }
+      .stats-bar { gap: 12px; font-size: 0.78rem; }
+      #map { height: calc(100vh - 180px); }
+      .filter-panel { top: 6px; right: 6px; padding: 8px 10px; max-width: 180px; }
+      .legend { max-height: 200px; font-size: 0.72rem; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>WFM Florida — Yard Sign Volunteer Map</h1>
+  <p>Click a location pin to view details and sign up as a volunteer. Each pin marks a location that needs a yard sign placed. Filter by FDOT District or County.</p>
+</header>
+
+<div class="stats-bar">
+  <span>Total Locations: <strong id="stat-total">354</strong></span>
+  <span>Showing: <strong id="stat-showing">354</strong></span>
+  <span>Districts: <strong>7</strong></span>
+  <span>Counties: <strong>50</strong></span>
+</div>
+
+<div style="position:relative;">
+  <div class="filter-panel">
+    <div>
+      <label for="district-filter">FDOT District</label>
+      <select id="district-filter">
+        <option value="all">All Districts</option>
+        <option value="1">District 1</option>
+        <option value="2">District 2</option>
+        <option value="3">District 3</option>
+        <option value="4">District 4</option>
+        <option value="5">District 5</option>
+        <option value="6">District 6</option>
+        <option value="7">District 7</option>
+      </select>
+    </div>
+    <div>
+      <label for="county-filter">County</label>
+      <select id="county-filter">
+        <option value="all">All Counties</option>
+      </select>
+    </div>
+    <button class="reset-btn" onclick="resetFilters()">Reset Filters</button>
+  </div>
+  <div id="map"></div>
+</div>
+
+<footer>
+  WFM Yard Sign Campaign — Florida Statewide, May 2026
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script>
+// ============================================================
+// CONFIGURATION
+// ============================================================
+const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzB5iw1aaKdqycZCdtooEJU0_U25lZhcw59DMedUWhnegD8Ffr3ZB92P1JC9y_2Q_G3/exec';  // <-- Paste your Google Apps Script Web App URL here
+
+// ============================================================
+// Location Data (354 locations across 7 FDOT districts, 50 counties)
+// ============================================================
+const locations = [
+  {id:412,lat:27.0032,lng:-82.1281,d:1,county:"Charlotte",city:"Port Charlotte"},
+  {id:153,lat:26.9388,lng:-82.3469,d:1,county:"Charlotte",city:"Unincorporated"},
+  {id:351,lat:26.9326,lng:-82.2472,d:1,county:"Charlotte",city:"Unincorporated"},
+  {id:354,lat:26.8986,lng:-82.2351,d:1,county:"Charlotte",city:"Unincorporated"},
+  {id:194,lat:26.1992,lng:-81.7193,d:1,county:"Collier",city:"Unincorporated"},
+  {id:270,lat:26.2797,lng:-81.7599,d:1,county:"Collier",city:"Unincorporated"},
+  {id:468,lat:27.4822,lng:-81.8761,d:1,county:"Hardee",city:"Unincorporated"},
+  {id:290,lat:26.6659,lng:-81.0879,d:1,county:"Hendry",city:"Unincorporated"},
+  {id:382,lat:26.7535,lng:-81.0642,d:1,county:"Hendry",city:"Unincorporated"},
+  {id:118,lat:27.4693,lng:-81.44,d:1,county:"Highlands",city:"Sebring"},
+  {id:420,lat:27.4723,lng:-81.4504,d:1,county:"Highlands",city:"Sebring"},
+  {id:355,lat:27.4362,lng:-81.4186,d:1,county:"Highlands",city:"Unincorporated"},
+  {id:12,lat:26.6582,lng:-81.9605,d:1,county:"Lee",city:"Cape Coral"},
+  {id:232,lat:26.6076,lng:-81.9741,d:1,county:"Lee",city:"Cape Coral"},
+  {id:314,lat:26.6527,lng:-81.9587,d:1,county:"Lee",city:"Cape Coral"},
+  {id:331,lat:26.6503,lng:-81.9743,d:1,county:"Lee",city:"Cape Coral"},
+  {id:350,lat:26.6503,lng:-81.9743,d:1,county:"Lee",city:"Cape Coral"},
+  {id:452,lat:26.6718,lng:-81.9414,d:1,county:"Lee",city:"Cape Coral"},
+  {id:31,lat:26.6177,lng:-81.8599,d:1,county:"Lee",city:"Fort Myers"},
+  {id:305,lat:26.6046,lng:-81.8542,d:1,county:"Lee",city:"Fort Myers"},
+  {id:490,lat:26.6091,lng:-81.8113,d:1,county:"Lee",city:"Fort Myers"},
+  {id:377,lat:26.699,lng:-81.9006,d:1,county:"Lee",city:"North Fort Myers"},
+  {id:92,lat:26.4699,lng:-81.7935,d:1,county:"Lee",city:"Unincorporated"},
+  {id:146,lat:26.6033,lng:-81.6137,d:1,county:"Lee",city:"Unincorporated"},
+  {id:181,lat:26.6645,lng:-81.8785,d:1,county:"Lee",city:"Unincorporated"},
+  {id:196,lat:26.5592,lng:-81.6618,d:1,county:"Lee",city:"Unincorporated"},
+  {id:221,lat:26.5915,lng:-81.6924,d:1,county:"Lee",city:"Unincorporated"},
+  {id:247,lat:26.7525,lng:-81.9215,d:1,county:"Lee",city:"Unincorporated"},
+  {id:264,lat:26.6597,lng:-81.8963,d:1,county:"Lee",city:"Unincorporated"},
+  {id:339,lat:26.3241,lng:-81.8055,d:1,county:"Lee",city:"Unincorporated"},
+  {id:352,lat:26.6745,lng:-81.8964,d:1,county:"Lee",city:"Unincorporated"},
+  {id:407,lat:26.6354,lng:-81.6522,d:1,county:"Lee",city:"Unincorporated"},
+  {id:458,lat:26.3458,lng:-81.7628,d:1,county:"Lee",city:"Unincorporated"},
+  {id:479,lat:26.6816,lng:-81.8091,d:1,county:"Lee",city:"Unincorporated"},
+  {id:280,lat:27.4645,lng:-82.6204,d:1,county:"Manatee",city:"Bradenton"},
+  {id:195,lat:27.3527,lng:-82.17,d:1,county:"Manatee",city:"Unincorporated"},
+  {id:333,lat:27.4227,lng:-82.5755,d:1,county:"Manatee",city:"Unincorporated"},
+  {id:514,lat:27.4868,lng:-82.4606,d:1,county:"Manatee",city:"Unincorporated"},
+  {id:135,lat:28.0589,lng:-81.7797,d:1,county:"Polk",city:"Auburndale"},
+  {id:371,lat:28.0537,lng:-81.7763,d:1,county:"Polk",city:"Auburndale"},
+  {id:465,lat:28.0595,lng:-81.7968,d:1,county:"Polk",city:"Auburndale"},
+  {id:471,lat:27.9017,lng:-81.8318,d:1,county:"Polk",city:"Bartow"},
+  {id:41,lat:28.1574,lng:-81.6234,d:1,county:"Polk",city:"Davenport"},
+  {id:425,lat:27.957,lng:-81.6193,d:1,county:"Polk",city:"Lake Wales"},
+  {id:212,lat:27.9909,lng:-81.9569,d:1,county:"Polk",city:"Lakeland"},
+  {id:267,lat:28.0586,lng:-81.9574,d:1,county:"Polk",city:"Lakeland"},
+  {id:326,lat:28.0367,lng:-81.9388,d:1,county:"Polk",city:"Lakeland"},
+  {id:443,lat:28.0259,lng:-81.9221,d:1,county:"Polk",city:"Lakeland"},
+  {id:60,lat:27.7117,lng:-81.5608,d:1,county:"Polk",city:"Unincorporated"},
+  {id:65,lat:28.2315,lng:-81.6494,d:1,county:"Polk",city:"Unincorporated"},
+  {id:95,lat:28.3249,lng:-81.8499,d:1,county:"Polk",city:"Unincorporated"},
+  {id:255,lat:27.9252,lng:-81.5159,d:1,county:"Polk",city:"Unincorporated"},
+  {id:392,lat:28.1465,lng:-81.9496,d:1,county:"Polk",city:"Unincorporated"},
+  {id:397,lat:27.9528,lng:-81.911,d:1,county:"Polk",city:"Unincorporated"},
+  {id:483,lat:27.9385,lng:-81.974,d:1,county:"Polk",city:"Unincorporated"},
+  {id:502,lat:28.0039,lng:-82.0557,d:1,county:"Polk",city:"Unincorporated"},
+  {id:87,lat:27.3174,lng:-82.4639,d:1,county:"Sarasota",city:"Unincorporated"},
+  {id:241,lat:29.629,lng:-82.3394,d:2,county:"Alachua",city:"Gainesville"},
+  {id:286,lat:29.6595,lng:-82.4088,d:2,county:"Alachua",city:"Gainesville"},
+  {id:20,lat:29.6128,lng:-82.3951,d:2,county:"Alachua",city:"Unincorporated"},
+  {id:272,lat:29.6115,lng:-82.588,d:2,county:"Alachua",city:"Unincorporated"},
+  {id:114,lat:30.2252,lng:-82.147,d:2,county:"Baker",city:"Unincorporated"},
+  {id:374,lat:29.9532,lng:-82.1176,d:2,county:"Bradford",city:"Starke"},
+  {id:385,lat:30.1396,lng:-81.7711,d:2,county:"Clay",city:"Orange Park"},
+  {id:388,lat:30.1619,lng:-81.7475,d:2,county:"Clay",city:"Unincorporated"},
+  {id:414,lat:29.8049,lng:-81.974,d:2,county:"Clay",city:"Unincorporated"},
+  {id:46,lat:30.2207,lng:-82.6944,d:2,county:"Columbia",city:"Lake City"},
+  {id:330,lat:29.8867,lng:-82.6403,d:2,county:"Columbia",city:"Unincorporated"},
+  {id:72,lat:30.3354,lng:-81.415,d:2,county:"Duval",city:"Atlantic Beach"},
+  {id:8,lat:30.1599,lng:-81.6326,d:2,county:"Duval",city:"Jacksonville"},
+  {id:49,lat:30.2893,lng:-81.7202,d:2,county:"Duval",city:"Jacksonville"},
+  {id:98,lat:30.2889,lng:-81.7554,d:2,county:"Duval",city:"Jacksonville"},
+  {id:208,lat:30.2636,lng:-81.5286,d:2,county:"Duval",city:"Jacksonville"},
+  {id:222,lat:30.4076,lng:-81.8196,d:2,county:"Duval",city:"Jacksonville"},
+  {id:223,lat:30.3364,lng:-81.731,d:2,county:"Duval",city:"Jacksonville"},
+  {id:246,lat:30.416,lng:-81.7498,d:2,county:"Duval",city:"Jacksonville"},
+  {id:250,lat:30.2421,lng:-81.52,d:2,county:"Duval",city:"Jacksonville"},
+  {id:252,lat:30.3246,lng:-81.5152,d:2,county:"Duval",city:"Jacksonville"},
+  {id:261,lat:30.1924,lng:-81.7528,d:2,county:"Duval",city:"Jacksonville"},
+  {id:263,lat:30.3531,lng:-81.5094,d:2,county:"Duval",city:"Jacksonville"},
+  {id:287,lat:30.1168,lng:-81.5144,d:2,county:"Duval",city:"Jacksonville"},
+  {id:291,lat:30.482,lng:-81.6473,d:2,county:"Duval",city:"Jacksonville"},
+  {id:296,lat:30.3339,lng:-81.7898,d:2,county:"Duval",city:"Jacksonville"},
+  {id:297,lat:30.3053,lng:-81.634,d:2,county:"Duval",city:"Jacksonville"},
+  {id:332,lat:30.2036,lng:-81.812,d:2,county:"Duval",city:"Jacksonville"},
+  {id:364,lat:30.2872,lng:-81.7552,d:2,county:"Duval",city:"Jacksonville"},
+  {id:365,lat:30.3105,lng:-81.6605,d:2,county:"Duval",city:"Jacksonville"},
+  {id:368,lat:30.2205,lng:-81.7021,d:2,county:"Duval",city:"Jacksonville"},
+  {id:376,lat:30.232,lng:-81.6986,d:2,county:"Duval",city:"Jacksonville"},
+  {id:383,lat:30.3273,lng:-81.6193,d:2,county:"Duval",city:"Jacksonville"},
+  {id:386,lat:30.3511,lng:-81.731,d:2,county:"Duval",city:"Jacksonville"},
+  {id:399,lat:30.3294,lng:-81.6648,d:2,county:"Duval",city:"Jacksonville"},
+  {id:404,lat:30.3047,lng:-81.7175,d:2,county:"Duval",city:"Jacksonville"},
+  {id:433,lat:30.3714,lng:-81.7036,d:2,county:"Duval",city:"Jacksonville"},
+  {id:453,lat:30.3072,lng:-81.7486,d:2,county:"Duval",city:"Jacksonville"},
+  {id:484,lat:30.3425,lng:-81.6798,d:2,county:"Duval",city:"Jacksonville"},
+  {id:491,lat:30.3996,lng:-81.6837,d:2,county:"Duval",city:"Jacksonville"},
+  {id:27,lat:30.2666,lng:-81.3886,d:2,county:"Duval",city:"Jacksonville Beach"},
+  {id:415,lat:29.6121,lng:-82.9068,d:2,county:"Gilchrist",city:"Unincorporated"},
+  {id:259,lat:30.5983,lng:-83.1128,d:2,county:"Hamilton",city:"Unincorporated"},
+  {id:216,lat:30.053,lng:-83.1382,d:2,county:"Lafayette",city:"Unincorporated"},
+  {id:23,lat:29.2257,lng:-82.441,d:2,county:"Levy",city:"Unincorporated"},
+  {id:130,lat:29.4106,lng:-82.54,d:2,county:"Levy",city:"Unincorporated"},
+  {id:409,lat:29.2789,lng:-82.4442,d:2,county:"Levy",city:"Unincorporated"},
+  {id:239,lat:30.7047,lng:-82.0341,d:2,county:"Nassau",city:"Hilliard"},
+  {id:84,lat:29.6866,lng:-81.6625,d:2,county:"Putnam",city:"Unincorporated"},
+  {id:179,lat:29.4386,lng:-81.5749,d:2,county:"Putnam",city:"Unincorporated"},
+  {id:344,lat:29.742,lng:-81.9728,d:2,county:"Putnam",city:"Unincorporated"},
+  {id:343,lat:29.9751,lng:-81.5137,d:2,county:"St. Johns",city:"Unincorporated"},
+  {id:64,lat:29.9877,lng:-82.3862,d:2,county:"Union",city:"Unincorporated"},
+  {id:275,lat:30.2757,lng:-85.6389,d:3,county:"Bay",city:"Panama City"},
+  {id:431,lat:30.1656,lng:-85.786,d:3,county:"Bay",city:"Panama City"},
+  {id:45,lat:30.1676,lng:-85.6078,d:3,county:"Bay",city:"Springfield"},
+  {id:129,lat:30.4185,lng:-87.1984,d:3,county:"Escambia",city:"Pensacola"},
+  {id:298,lat:30.4952,lng:-87.1932,d:3,county:"Escambia",city:"Pensacola"},
+  {id:299,lat:30.4185,lng:-87.1984,d:3,county:"Escambia",city:"Pensacola"},
+  {id:300,lat:30.409,lng:-87.233,d:3,county:"Escambia",city:"Pensacola"},
+  {id:423,lat:30.4737,lng:-87.2121,d:3,county:"Escambia",city:"Pensacola"},
+  {id:509,lat:30.339,lng:-87.1093,d:3,county:"Escambia",city:"Unincorporated"},
+  {id:461,lat:30.9758,lng:-85.0494,d:3,county:"Jackson",city:"Unincorporated"},
+  {id:96,lat:30.4591,lng:-84.3135,d:3,county:"Leon",city:"Tallahassee"},
+  {id:171,lat:30.3897,lng:-86.4218,d:3,county:"Okaloosa",city:"Destin"},
+  {id:70,lat:30.3961,lng:-86.5928,d:3,county:"Okaloosa",city:"Unincorporated"},
+  {id:398,lat:30.7023,lng:-86.5665,d:3,county:"Okaloosa",city:"Unincorporated"},
+  {id:78,lat:30.3885,lng:-87.0751,d:3,county:"Santa Rosa",city:"Unincorporated"},
+  {id:408,lat:30.6026,lng:-87.0816,d:3,county:"Santa Rosa",city:"Unincorporated"},
+  {id:430,lat:30.4038,lng:-86.9691,d:3,county:"Santa Rosa",city:"Unincorporated"},
+  {id:475,lat:30.6416,lng:-87.095,d:3,county:"Santa Rosa",city:"Unincorporated"},
+  {id:93,lat:30.479,lng:-86.3169,d:3,county:"Walton",city:"Unincorporated"},
+  {id:183,lat:30.5093,lng:-86.169,d:3,county:"Walton",city:"Unincorporated"},
+  {id:48,lat:26.0637,lng:-80.2805,d:4,county:"Broward",city:"Cooper City"},
+  {id:236,lat:26.2744,lng:-80.2919,d:4,county:"Broward",city:"Coral Springs"},
+  {id:403,lat:26.0864,lng:-80.1764,d:4,county:"Broward",city:"Dania Beach"},
+  {id:11,lat:26.0795,lng:-80.2044,d:4,county:"Broward",city:"Davie"},
+  {id:199,lat:26.0455,lng:-80.2476,d:4,county:"Broward",city:"Davie"},
+  {id:254,lat:26.0686,lng:-80.2078,d:4,county:"Broward",city:"Davie"},
+  {id:260,lat:26.08,lng:-80.2154,d:4,county:"Broward",city:"Davie"},
+  {id:2,lat:26.3047,lng:-80.1117,d:4,county:"Broward",city:"Deerfield Beach"},
+  {id:226,lat:26.3054,lng:-80.1613,d:4,county:"Broward",city:"Deerfield Beach"},
+  {id:310,lat:26.318,lng:-80.1528,d:4,county:"Broward",city:"Deerfield Beach"},
+  {id:418,lat:26.3005,lng:-80.1524,d:4,county:"Broward",city:"Deerfield Beach"},
+  {id:101,lat:26.1517,lng:-80.1009,d:4,county:"Broward",city:"Fort Lauderdale"},
+  {id:494,lat:26.1258,lng:-80.1525,d:4,county:"Broward",city:"Fort Lauderdale"},
+  {id:32,lat:26.0336,lng:-80.1433,d:4,county:"Broward",city:"Hollywood"},
+  {id:220,lat:26.0317,lng:-80.221,d:4,county:"Broward",city:"Hollywood"},
+  {id:283,lat:26.0466,lng:-80.209,d:4,county:"Broward",city:"Hollywood"},
+  {id:460,lat:26.1653,lng:-80.1932,d:4,county:"Broward",city:"Lauderdale Lakes"},
+  {id:504,lat:26.1362,lng:-80.1894,d:4,county:"Broward",city:"Lauderhill"},
+  {id:9,lat:25.9569,lng:-80.3107,d:4,county:"Broward",city:"Miramar"},
+  {id:82,lat:25.9846,lng:-80.2129,d:4,county:"Broward",city:"Miramar"},
+  {id:25,lat:26.0087,lng:-80.2668,d:4,county:"Broward",city:"Pembroke Pines"},
+  {id:249,lat:26.2755,lng:-80.0993,d:4,county:"Broward",city:"Pompano Beach"},
+  {id:363,lat:26.2548,lng:-80.1518,d:4,county:"Broward",city:"Pompano Beach"},
+  {id:419,lat:25.9927,lng:-80.1874,d:4,county:"Broward",city:"West Park"},
+  {id:244,lat:27.675,lng:-80.4232,d:4,county:"Indian River",city:"Unincorporated"},
+  {id:63,lat:27.0238,lng:-80.4858,d:4,county:"Martin",city:"Indiantown"},
+  {id:387,lat:27.2451,lng:-80.2389,d:4,county:"Martin",city:"Jensen Beach"},
+  {id:17,lat:27.1298,lng:-80.2012,d:4,county:"Martin",city:"Unincorporated"},
+  {id:464,lat:27.1619,lng:-80.4818,d:4,county:"Martin",city:"Unincorporated"},
+  {id:10,lat:26.6823,lng:-80.676,d:4,county:"Palm Beach",city:"Belle Glade"},
+  {id:33,lat:26.5152,lng:-80.0904,d:4,county:"Palm Beach",city:"Boynton Beach"},
+  {id:262,lat:26.5403,lng:-80.0907,d:4,county:"Palm Beach",city:"Boynton Beach"},
+  {id:80,lat:26.6508,lng:-80.084,d:4,county:"Palm Beach",city:"Palm Springs"},
+  {id:188,lat:26.7837,lng:-80.0395,d:4,county:"Palm Beach",city:"Riviera Beach"},
+  {id:26,lat:26.6762,lng:-80.0741,d:4,county:"Palm Beach",city:"Unincorporated"},
+  {id:75,lat:26.5845,lng:-80.0929,d:4,county:"Palm Beach",city:"Unincorporated"},
+  {id:349,lat:26.7262,lng:-80.8509,d:4,county:"Palm Beach",city:"Unincorporated"},
+  {id:391,lat:26.6826,lng:-80.2743,d:4,county:"Palm Beach",city:"Unincorporated"},
+  {id:447,lat:26.6912,lng:-80.0871,d:4,county:"Palm Beach",city:"Unincorporated"},
+  {id:428,lat:26.7248,lng:-80.0667,d:4,county:"Palm Beach",city:"West Palm Beach"},
+  {id:42,lat:27.4208,lng:-80.3749,d:4,county:"St. Lucie",city:"Fort Pierce"},
+  {id:24,lat:27.305,lng:-80.3081,d:4,county:"St. Lucie",city:"Port St. Lucie"},
+  {id:375,lat:27.3568,lng:-80.3578,d:4,county:"St. Lucie",city:"Port St. Lucie"},
+  {id:289,lat:27.3192,lng:-80.3404,d:4,county:"St. Lucie",city:"Unincorporated"},
+  {id:235,lat:28.1288,lng:-80.6385,d:5,county:"Brevard",city:"Melbourne"},
+  {id:238,lat:28.1667,lng:-80.672,d:5,county:"Brevard",city:"Melbourne"},
+  {id:40,lat:28.0111,lng:-80.672,d:5,county:"Brevard",city:"Palm Bay"},
+  {id:110,lat:27.926,lng:-80.7172,d:5,county:"Brevard",city:"Palm Bay"},
+  {id:367,lat:27.9967,lng:-80.622,d:5,county:"Brevard",city:"Palm Bay"},
+  {id:467,lat:28.0426,lng:-80.5837,d:5,county:"Brevard",city:"Palm Bay"},
+  {id:457,lat:28.1795,lng:-80.6508,d:5,county:"Brevard",city:"Palm Shores"},
+  {id:36,lat:28.6367,lng:-80.8298,d:5,county:"Brevard",city:"Titusville"},
+  {id:47,lat:27.9314,lng:-80.5275,d:5,county:"Brevard",city:"Unincorporated"},
+  {id:79,lat:28.5042,lng:-80.7837,d:5,county:"Brevard",city:"Unincorporated"},
+  {id:149,lat:28.6576,lng:-80.8421,d:5,county:"Brevard",city:"Unincorporated"},
+  {id:312,lat:28.3472,lng:-80.7025,d:5,county:"Brevard",city:"Unincorporated"},
+  {id:487,lat:29.4756,lng:-81.2318,d:5,county:"Flagler",city:"Bunnell"},
+  {id:132,lat:29.4516,lng:-81.2182,d:5,county:"Flagler",city:"Palm Coast"},
+  {id:511,lat:29.5226,lng:-81.2627,d:5,county:"Flagler",city:"Palm Coast"},
+  {id:16,lat:28.5514,lng:-81.7705,d:5,county:"Lake",city:"Clermont"},
+  {id:427,lat:28.8183,lng:-81.8794,d:5,county:"Lake",city:"Leesburg"},
+  {id:512,lat:28.9025,lng:-81.6848,d:5,county:"Lake",city:"Umatilla"},
+  {id:22,lat:28.8077,lng:-81.5573,d:5,county:"Lake",city:"Unincorporated"},
+  {id:58,lat:28.4035,lng:-81.6975,d:5,county:"Lake",city:"Unincorporated"},
+  {id:66,lat:28.6014,lng:-81.7551,d:5,county:"Lake",city:"Unincorporated"},
+  {id:274,lat:28.5069,lng:-81.8392,d:5,county:"Lake",city:"Unincorporated"},
+  {id:44,lat:29.0644,lng:-82.0515,d:5,county:"Marion",city:"Belleview"},
+  {id:142,lat:29.1716,lng:-82.1181,d:5,county:"Marion",city:"Ocala"},
+  {id:301,lat:29.173,lng:-82.1599,d:5,county:"Marion",city:"Ocala"},
+  {id:472,lat:29.2031,lng:-82.0784,d:5,county:"Marion",city:"Ocala"},
+  {id:54,lat:28.9892,lng:-81.9188,d:5,county:"Marion",city:"Unincorporated"},
+  {id:57,lat:29.0258,lng:-82.0196,d:5,county:"Marion",city:"Unincorporated"},
+  {id:69,lat:29.2887,lng:-82.1518,d:5,county:"Marion",city:"Unincorporated"},
+  {id:74,lat:28.982,lng:-82.0045,d:5,county:"Marion",city:"Unincorporated"},
+  {id:117,lat:29.113,lng:-82.4483,d:5,county:"Marion",city:"Unincorporated"},
+  {id:163,lat:29.0299,lng:-82.1219,d:5,county:"Marion",city:"Unincorporated"},
+  {id:197,lat:28.9819,lng:-82.0205,d:5,county:"Marion",city:"Unincorporated"},
+  {id:266,lat:29.4763,lng:-82.2321,d:5,county:"Marion",city:"Unincorporated"},
+  {id:379,lat:29.0815,lng:-81.9876,d:5,county:"Marion",city:"Unincorporated"},
+  {id:455,lat:29.1865,lng:-82.2319,d:5,county:"Marion",city:"Unincorporated"},
+  {id:480,lat:29.0439,lng:-81.9774,d:5,county:"Marion",city:"Unincorporated"},
+  {id:1,lat:28.7826,lng:-81.529,d:5,county:"Orange",city:"Apopka"},
+  {id:94,lat:28.6729,lng:-81.4762,d:5,county:"Orange",city:"Apopka"},
+  {id:15,lat:28.3838,lng:-81.2643,d:5,county:"Orange",city:"Orlando"},
+  {id:39,lat:28.539,lng:-81.3196,d:5,county:"Orange",city:"Orlando"},
+  {id:233,lat:28.5063,lng:-81.3763,d:5,county:"Orange",city:"Orlando"},
+  {id:251,lat:28.5532,lng:-81.3769,d:5,county:"Orange",city:"Orlando"},
+  {id:18,lat:28.4641,lng:-81.4152,d:5,county:"Orange",city:"Unincorporated"},
+  {id:28,lat:28.6105,lng:-81.4284,d:5,county:"Orange",city:"Unincorporated"},
+  {id:53,lat:28.5353,lng:-81.2856,d:5,county:"Orange",city:"Unincorporated"},
+  {id:73,lat:28.3629,lng:-81.3099,d:5,county:"Orange",city:"Unincorporated"},
+  {id:121,lat:28.5369,lng:-81.011,d:5,county:"Orange",city:"Unincorporated"},
+  {id:157,lat:28.451,lng:-81.3799,d:5,county:"Orange",city:"Unincorporated"},
+  {id:161,lat:28.5368,lng:-81.0112,d:5,county:"Orange",city:"Unincorporated"},
+  {id:165,lat:28.5494,lng:-81.2444,d:5,county:"Orange",city:"Unincorporated"},
+  {id:215,lat:28.4524,lng:-81.3639,d:5,county:"Orange",city:"Unincorporated"},
+  {id:225,lat:28.4945,lng:-81.3949,d:5,county:"Orange",city:"Unincorporated"},
+  {id:276,lat:28.4615,lng:-81.3665,d:5,county:"Orange",city:"Unincorporated"},
+  {id:322,lat:28.4727,lng:-81.383,d:5,county:"Orange",city:"Unincorporated"},
+  {id:342,lat:28.4359,lng:-81.3998,d:5,county:"Orange",city:"Unincorporated"},
+  {id:395,lat:28.3933,lng:-81.3345,d:5,county:"Orange",city:"Unincorporated"},
+  {id:446,lat:28.5537,lng:-81.285,d:5,county:"Orange",city:"Unincorporated"},
+  {id:469,lat:28.6006,lng:-81.4761,d:5,county:"Orange",city:"Unincorporated"},
+  {id:476,lat:28.4316,lng:-81.452,d:5,county:"Orange",city:"Unincorporated"},
+  {id:488,lat:28.5537,lng:-81.283,d:5,county:"Orange",city:"Unincorporated"},
+  {id:295,lat:28.5931,lng:-81.3589,d:5,county:"Orange",city:"Winter Park"},
+  {id:43,lat:28.3045,lng:-81.445,d:5,county:"Osceola",city:"Kissimmee"},
+  {id:120,lat:28.3189,lng:-81.416,d:5,county:"Osceola",city:"Kissimmee"},
+  {id:284,lat:28.333,lng:-81.4337,d:5,county:"Osceola",city:"Kissimmee"},
+  {id:200,lat:28.2115,lng:-81.174,d:5,county:"Osceola",city:"Unincorporated"},
+  {id:319,lat:28.2961,lng:-81.5908,d:5,county:"Osceola",city:"Unincorporated"},
+  {id:405,lat:28.1769,lng:-81.4402,d:5,county:"Osceola",city:"Unincorporated"},
+  {id:5,lat:28.6998,lng:-81.3271,d:5,county:"Seminole",city:"Longwood"},
+  {id:164,lat:28.7867,lng:-81.2563,d:5,county:"Seminole",city:"Sanford"},
+  {id:498,lat:28.7802,lng:-81.1674,d:5,county:"Seminole",city:"Unincorporated"},
+  {id:144,lat:28.6306,lng:-82.2035,d:5,county:"Sumter",city:"Unincorporated"},
+  {id:501,lat:29.2528,lng:-81.029,d:5,county:"Volusia",city:"Daytona Beach"},
+  {id:503,lat:29.253,lng:-81.0207,d:5,county:"Volusia",city:"Daytona Beach"},
+  {id:394,lat:28.9034,lng:-81.3051,d:5,county:"Volusia",city:"DeBary"},
+  {id:138,lat:28.996,lng:-81.3024,d:5,county:"Volusia",city:"Deland"},
+  {id:217,lat:28.8762,lng:-81.158,d:5,county:"Volusia",city:"Deltona"},
+  {id:55,lat:29.2425,lng:-81.04,d:5,county:"Volusia",city:"Holly Hill"},
+  {id:102,lat:29.2444,lng:-81.0639,d:5,county:"Volusia",city:"Holly Hill"},
+  {id:466,lat:29.0489,lng:-80.9991,d:5,county:"Volusia",city:"New Smyrna Beach"},
+  {id:470,lat:29.0342,lng:-80.9307,d:5,county:"Volusia",city:"New Smyrna Beach"},
+  {id:495,lat:29.0709,lng:-80.9501,d:5,county:"Volusia",city:"New Smyrna Beach"},
+  {id:316,lat:29.3266,lng:-81.1184,d:5,county:"Volusia",city:"Ormond Beach"},
+  {id:175,lat:29.1883,lng:-81.4199,d:5,county:"Volusia",city:"Pierson"},
+  {id:67,lat:29.1141,lng:-81.0443,d:5,county:"Volusia",city:"Port Orange"},
+  {id:112,lat:29.139,lng:-81.0115,d:5,county:"Volusia",city:"Port Orange"},
+  {id:139,lat:29.1345,lng:-81.0091,d:5,county:"Volusia",city:"Port Orange"},
+  {id:497,lat:29.109,lng:-81.0265,d:5,county:"Volusia",city:"Port Orange"},
+  {id:137,lat:28.9039,lng:-81.131,d:5,county:"Volusia",city:"Unincorporated"},
+  {id:155,lat:29.0936,lng:-81.3314,d:5,county:"Volusia",city:"Unincorporated"},
+  {id:162,lat:29.3766,lng:-81.0795,d:5,county:"Volusia",city:"Unincorporated"},
+  {id:213,lat:29.2326,lng:-81.2823,d:5,county:"Volusia",city:"Unincorporated"},
+  {id:436,lat:28.9185,lng:-81.12,d:5,county:"Volusia",city:"Unincorporated"},
+  {id:442,lat:29.1436,lng:-81.1197,d:5,county:"Volusia",city:"Unincorporated"},
+  {id:513,lat:25.7096,lng:-80.2829,d:6,county:"Miami-Dade",city:"Coral Gables"},
+  {id:76,lat:25.8599,lng:-80.2686,d:6,county:"Miami-Dade",city:"Hialeah"},
+  {id:77,lat:25.8665,lng:-80.3203,d:6,county:"Miami-Dade",city:"Hialeah"},
+  {id:100,lat:25.8479,lng:-80.3142,d:6,county:"Miami-Dade",city:"Hialeah"},
+  {id:103,lat:25.8229,lng:-80.272,d:6,county:"Miami-Dade",city:"Hialeah"},
+  {id:187,lat:25.8631,lng:-80.3339,d:6,county:"Miami-Dade",city:"Hialeah Gardens"},
+  {id:30,lat:25.7952,lng:-80.2069,d:6,county:"Miami-Dade",city:"Miami"},
+  {id:180,lat:25.742,lng:-80.238,d:6,county:"Miami-Dade",city:"Miami"},
+  {id:294,lat:25.7955,lng:-80.1967,d:6,county:"Miami-Dade",city:"Miami"},
+  {id:334,lat:25.7638,lng:-80.2823,d:6,county:"Miami-Dade",city:"Miami"},
+  {id:348,lat:25.7501,lng:-80.2433,d:6,county:"Miami-Dade",city:"Miami"},
+  {id:438,lat:25.7632,lng:-80.3039,d:6,county:"Miami-Dade",city:"Miami"},
+  {id:451,lat:25.7719,lng:-80.2555,d:6,county:"Miami-Dade",city:"Miami"},
+  {id:463,lat:25.7837,lng:-80.274,d:6,county:"Miami-Dade",city:"Miami"},
+  {id:506,lat:25.7714,lng:-80.1976,d:6,county:"Miami-Dade",city:"Miami"},
+  {id:83,lat:25.7806,lng:-80.1374,d:6,county:"Miami-Dade",city:"Miami Beach"},
+  {id:134,lat:25.774,lng:-80.156,d:6,county:"Miami-Dade",city:"Miami Beach"},
+  {id:337,lat:25.8528,lng:-80.1349,d:6,county:"Miami-Dade",city:"Miami Beach"},
+  {id:338,lat:25.8521,lng:-80.1417,d:6,county:"Miami-Dade",city:"Miami Beach"},
+  {id:140,lat:25.9476,lng:-80.2618,d:6,county:"Miami-Dade",city:"Miami Gardens"},
+  {id:209,lat:25.9436,lng:-80.2696,d:6,county:"Miami-Dade",city:"Miami Gardens"},
+  {id:219,lat:25.9513,lng:-80.2054,d:6,county:"Miami-Dade",city:"Miami Gardens"},
+  {id:329,lat:25.8893,lng:-80.2089,d:6,county:"Miami-Dade",city:"North Miami"},
+  {id:218,lat:25.6836,lng:-80.3138,d:6,county:"Miami-Dade",city:"Pinecrest"},
+  {id:168,lat:25.8816,lng:-80.1232,d:6,county:"Miami-Dade",city:"Surfside"},
+  {id:14,lat:25.8262,lng:-80.3136,d:6,county:"Miami-Dade",city:"Unincorporated"},
+  {id:68,lat:25.8252,lng:-80.2489,d:6,county:"Miami-Dade",city:"Unincorporated"},
+  {id:211,lat:25.4845,lng:-80.4671,d:6,county:"Miami-Dade",city:"Unincorporated"},
+  {id:230,lat:25.5398,lng:-80.372,d:6,county:"Miami-Dade",city:"Unincorporated"},
+  {id:242,lat:25.6858,lng:-80.3963,d:6,county:"Miami-Dade",city:"Unincorporated"},
+  {id:303,lat:25.7603,lng:-80.4168,d:6,county:"Miami-Dade",city:"Unincorporated"},
+  {id:362,lat:25.8746,lng:-80.2102,d:6,county:"Miami-Dade",city:"Unincorporated"},
+  {id:378,lat:25.7654,lng:-80.4819,d:6,county:"Miami-Dade",city:"Unincorporated"},
+  {id:406,lat:25.7524,lng:-80.3942,d:6,county:"Miami-Dade",city:"Unincorporated"},
+  {id:169,lat:28.7661,lng:-82.2936,d:7,county:"Citrus",city:"Unincorporated"},
+  {id:477,lat:28.7664,lng:-82.2938,d:7,county:"Citrus",city:"Unincorporated"},
+  {id:97,lat:28.4775,lng:-82.6121,d:7,county:"Hernando",city:"Unincorporated"},
+  {id:109,lat:28.6013,lng:-82.3648,d:7,county:"Hernando",city:"Unincorporated"},
+  {id:127,lat:28.4926,lng:-82.5406,d:7,county:"Hernando",city:"Unincorporated"},
+  {id:156,lat:28.5184,lng:-82.1678,d:7,county:"Hernando",city:"Unincorporated"},
+  {id:227,lat:28.492,lng:-82.4288,d:7,county:"Hernando",city:"Unincorporated"},
+  {id:288,lat:28.5224,lng:-82.3031,d:7,county:"Hernando",city:"Unincorporated"},
+  {id:426,lat:28.4869,lng:-82.4886,d:7,county:"Hernando",city:"Unincorporated"},
+  {id:481,lat:28.4998,lng:-82.5914,d:7,county:"Hernando",city:"Unincorporated"},
+  {id:508,lat:28.5099,lng:-82.5636,d:7,county:"Hernando",city:"Unincorporated"},
+  {id:172,lat:27.9816,lng:-82.1216,d:7,county:"Hillsborough",city:"Plant City"},
+  {id:203,lat:28.0253,lng:-82.4676,d:7,county:"Hillsborough",city:"Tampa"},
+  {id:269,lat:27.9962,lng:-82.5064,d:7,county:"Hillsborough",city:"Tampa"},
+  {id:293,lat:28.0399,lng:-82.4453,d:7,county:"Hillsborough",city:"Tampa"},
+  {id:306,lat:28.1703,lng:-82.3772,d:7,county:"Hillsborough",city:"Tampa"},
+  {id:327,lat:27.9522,lng:-82.4081,d:7,county:"Hillsborough",city:"Tampa"},
+  {id:366,lat:27.9639,lng:-82.5394,d:7,county:"Hillsborough",city:"Tampa"},
+  {id:410,lat:27.8504,lng:-82.1453,d:7,county:"Hillsborough",city:"Tampa"},
+  {id:90,lat:28.0435,lng:-82.3936,d:7,county:"Hillsborough",city:"Temple Terrace"},
+  {id:13,lat:27.7471,lng:-82.4155,d:7,county:"Hillsborough",city:"Unincorporated"},
+  {id:51,lat:28.0541,lng:-82.3467,d:7,county:"Hillsborough",city:"Unincorporated"},
+  {id:104,lat:28.0458,lng:-82.3438,d:7,county:"Hillsborough",city:"Unincorporated"},
+  {id:106,lat:27.8635,lng:-82.2693,d:7,county:"Hillsborough",city:"Unincorporated"},
+  {id:189,lat:28.0253,lng:-82.5147,d:7,county:"Hillsborough",city:"Unincorporated"},
+  {id:207,lat:27.8937,lng:-82.3043,d:7,county:"Hillsborough",city:"Unincorporated"},
+  {id:234,lat:28.1631,lng:-82.4602,d:7,county:"Hillsborough",city:"Unincorporated"},
+  {id:243,lat:27.9336,lng:-82.4018,d:7,county:"Hillsborough",city:"Unincorporated"},
+  {id:271,lat:28.0813,lng:-82.6169,d:7,county:"Hillsborough",city:"Unincorporated"},
+  {id:285,lat:28.0105,lng:-82.5625,d:7,county:"Hillsborough",city:"Unincorporated"},
+  {id:400,lat:27.8172,lng:-82.2872,d:7,county:"Hillsborough",city:"Unincorporated"},
+  {id:459,lat:27.941,lng:-82.3687,d:7,county:"Hillsborough",city:"Unincorporated"},
+  {id:150,lat:28.3602,lng:-82.6967,d:7,county:"Pasco",city:"Unincorporated"},
+  {id:173,lat:28.3207,lng:-82.5034,d:7,county:"Pasco",city:"Unincorporated"},
+  {id:198,lat:28.4234,lng:-82.3707,d:7,county:"Pasco",city:"Unincorporated"},
+  {id:257,lat:28.3423,lng:-82.6991,d:7,county:"Pasco",city:"Unincorporated"},
+  {id:347,lat:28.375,lng:-82.6829,d:7,county:"Pasco",city:"Unincorporated"},
+  {id:357,lat:28.2172,lng:-82.6969,d:7,county:"Pasco",city:"Unincorporated"},
+  {id:358,lat:28.1806,lng:-82.4653,d:7,county:"Pasco",city:"Unincorporated"},
+  {id:380,lat:28.2365,lng:-82.3686,d:7,county:"Pasco",city:"Unincorporated"},
+  {id:432,lat:28.1953,lng:-82.7236,d:7,county:"Pasco",city:"Unincorporated"},
+  {id:449,lat:28.397,lng:-82.6622,d:7,county:"Pasco",city:"Unincorporated"},
+  {id:369,lat:28.2518,lng:-82.1845,d:7,county:"Pasco",city:"Zephyrhills"},
+  {id:105,lat:27.7812,lng:-82.6468,d:7,county:"Pinellas",city:"St. Petersburg"},
+  {id:268,lat:27.8079,lng:-82.7539,d:7,county:"Pinellas",city:"St. Petersburg"},
+  {id:273,lat:27.7973,lng:-82.7538,d:7,county:"Pinellas",city:"St. Petersburg"},
+  {id:478,lat:27.801,lng:-82.6809,d:7,county:"Pinellas",city:"St. Petersburg"},
+  {id:224,lat:28.1468,lng:-82.7405,d:7,county:"Pinellas",city:"Tarpon Springs"},
+  {id:6,lat:27.8818,lng:-82.5736,d:7,county:"Pinellas",city:"Unincorporated"},
+  {id:56,lat:27.8837,lng:-82.7871,d:7,county:"Pinellas",city:"Unincorporated"},
+  {id:309,lat:27.8683,lng:-82.622,d:7,county:"Pinellas",city:"Unincorporated"},
+  {id:499,lat:28.0816,lng:-82.7391,d:7,county:"Pinellas",city:"Unincorporated"}
+];
+
+// District colors
+const districtColors = {
+  1: "#e74c3c", 2: "#2ecc71", 3: "#3498db", 4: "#9b59b6",
+  5: "#e67e22", 6: "#00bcd4", 7: "#e91e63"
+};
+
+const districtNames = {
+  1: "SW Florida", 2: "NE Florida", 3: "NW Florida (Panhandle)",
+  4: "SE Florida", 5: "Central Florida", 6: "Miami-Dade", 7: "Tampa Bay"
+};
+
+// Marker icon
+function createIcon(color) {
+  return L.divIcon({
+    className: '',
+    html: `<svg width="26" height="38" viewBox="0 0 28 40" xmlns="http://www.w3.org/2000/svg">
+      <path d="M14 0C6.3 0 0 6.3 0 14c0 10.5 14 26 14 26s14-15.5 14-26C28 6.3 21.7 0 14 0z" fill="${color}" stroke="#fff" stroke-width="1.5"/>
+      <circle cx="14" cy="14" r="5.5" fill="#fff" opacity="0.9"/>
+    </svg>`,
+    iconSize: [26, 38],
+    iconAnchor: [13, 38],
+    popupAnchor: [0, -34]
+  });
+}
+
+// Initialize map centered on Florida
+const map = L.map('map').setView([27.8, -82.0], 7);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; OpenStreetMap contributors',
+  maxZoom: 18
+}).addTo(map);
+
+// Marker cluster group
+let clusterGroup = L.markerClusterGroup({
+  maxClusterRadius: 40,
+  spiderfyOnMaxZoom: true,
+  showCoverageOnHover: false
+});
+
+// Build all markers
+const allMarkers = [];
+const allCounties = [...new Set(locations.map(l => l.county))].sort();
+
+// Populate county dropdown
+const countyFilter = document.getElementById('county-filter');
+allCounties.forEach(c => {
+  const opt = document.createElement('option');
+  opt.value = c;
+  opt.textContent = c;
+  countyFilter.appendChild(opt);
+});
+
+// Build district-to-counties mapping
+const districtCounties = {};
+locations.forEach(l => {
+  if (!districtCounties[l.d]) districtCounties[l.d] = new Set();
+  districtCounties[l.d].add(l.county);
+});
+
+locations.forEach(loc => {
+  const color = districtColors[loc.d] || '#888';
+  const icon = createIcon(color);
+  const marker = L.marker([loc.lat, loc.lng], { icon });
+  marker._locData = loc;
+
+  marker.on('click', () => {
+    marker.bindPopup(buildPopupHtml(loc), { maxWidth: 280, minWidth: 240 }).openPopup();
+  });
+
+  allMarkers.push(marker);
+});
+
+// Add all to cluster group
+allMarkers.forEach(m => clusterGroup.addLayer(m));
+map.addLayer(clusterGroup);
+
+function buildPopupHtml(loc) {
+  return `
+    <div class="popup-content">
+      <h3>Location #${loc.id}</h3>
+      <div class="loc-detail">
+        <span><span class="district-badge">FDOT District ${loc.d}</span></span>
+        <span><strong>County:</strong> ${loc.county}</span>
+        <span><strong>City:</strong> ${loc.city}</span>
+        <span><strong>Coords:</strong> ${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)}</span>
+        <span><a href="https://www.google.com/maps/search/?api=1&query=${loc.lat},${loc.lng}" target="_blank" rel="noopener">View on Google Maps &#8599;</a></span>
+      </div>
+      <div id="form-${loc.id}">
+        <form class="signup-form" onsubmit="handleSignup(event, ${loc.id})">
+          <label for="name-${loc.id}">Your Name</label>
+          <input type="text" id="name-${loc.id}" placeholder="Jane Doe" required>
+          <label for="email-${loc.id}">Your Email</label>
+          <input type="email" id="email-${loc.id}" placeholder="jane@example.com" required>
+          <label for="note-${loc.id}">Note <span style="font-weight:400;color:#999">(optional)</span></label>
+          <textarea id="note-${loc.id}" placeholder="Any additional info..." rows="2"></textarea>
+          <button type="submit" id="btn-${loc.id}">Sign Up for This Location</button>
+        </form>
+      </div>
+    </div>
+  `;
+}
+
+// Form submission
+async function handleSignup(event, locationId) {
+  event.preventDefault();
+  const name = document.getElementById(`name-${locationId}`).value.trim();
+  const email = document.getElementById(`email-${locationId}`).value.trim();
+  const note = document.getElementById(`note-${locationId}`).value.trim();
+  const btn = document.getElementById(`btn-${locationId}`);
+  const formDiv = document.getElementById(`form-${locationId}`);
+  if (!name || !email) return;
+
+  btn.disabled = true;
+  btn.textContent = 'Submitting...';
+
+  const loc = locations.find(l => l.id === locationId);
+
+  if (!GOOGLE_SCRIPT_URL) {
+    formDiv.innerHTML = `<div class="signup-error">
+      Sign-up is not yet configured.<br>Please contact the administrator.
+    </div>`;
+    return;
+  }
+
+  try {
+    const payload = {
+      locationId, district: loc.d, county: loc.county, city: loc.city,
+      lat: loc.lat, lng: loc.lng, name, email, note, timestamp: new Date().toISOString()
+    };
+    await fetch(GOOGLE_SCRIPT_URL, {
+      method: 'POST', mode: 'no-cors',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    formDiv.innerHTML = `<div class="signup-success">
+      &#10003; Thank you, ${name}!<br>You're signed up for Location #${locationId}.
+    </div>`;
+  } catch (error) {
+    formDiv.innerHTML = `<div class="signup-error">Something went wrong. Please try again later.</div>`;
+  }
+}
+
+// ============================================================
+// Filter Logic — District & County are linked
+// ============================================================
+const districtFilter = document.getElementById('district-filter');
+
+function applyFilters() {
+  const distVal = districtFilter.value;
+  const countyVal = countyFilter.value;
+
+  clusterGroup.clearLayers();
+  let count = 0;
+
+  allMarkers.forEach(m => {
+    const loc = m._locData;
+    const matchDistrict = distVal === 'all' || loc.d === parseInt(distVal);
+    const matchCounty = countyVal === 'all' || loc.county === countyVal;
+    if (matchDistrict && matchCounty) {
+      clusterGroup.addLayer(m);
+      count++;
+    }
+  });
+
+  document.getElementById('stat-showing').textContent = count;
+
+  // Zoom to visible markers
+  if (clusterGroup.getLayers().length > 0) {
+    map.fitBounds(clusterGroup.getBounds().pad(0.1));
+  }
+}
+
+// When district changes, update county dropdown to show only relevant counties
+districtFilter.addEventListener('change', function() {
+  const distVal = this.value;
+  const currentCounty = countyFilter.value;
+
+  // Rebuild county options
+  countyFilter.innerHTML = '<option value="all">All Counties</option>';
+  const relevantCounties = distVal === 'all'
+    ? allCounties
+    : [...(districtCounties[parseInt(distVal)] || [])].sort();
+
+  relevantCounties.forEach(c => {
+    const opt = document.createElement('option');
+    opt.value = c;
+    opt.textContent = c;
+    countyFilter.appendChild(opt);
+  });
+
+  // Keep selected county if still relevant
+  if (relevantCounties.includes(currentCounty)) {
+    countyFilter.value = currentCounty;
+  } else {
+    countyFilter.value = 'all';
+  }
+
+  applyFilters();
+});
+
+countyFilter.addEventListener('change', applyFilters);
+
+function resetFilters() {
+  districtFilter.value = 'all';
+  countyFilter.innerHTML = '<option value="all">All Counties</option>';
+  allCounties.forEach(c => {
+    const opt = document.createElement('option');
+    opt.value = c;
+    opt.textContent = c;
+    countyFilter.appendChild(opt);
+  });
+  countyFilter.value = 'all';
+  clusterGroup.clearLayers();
+  allMarkers.forEach(m => clusterGroup.addLayer(m));
+  document.getElementById('stat-showing').textContent = locations.length;
+  map.setView([27.8, -82.0], 7);
+}
+
+// Legend
+const legend = L.control({ position: 'bottomleft' });
+legend.onAdd = function() {
+  const div = L.DomUtil.create('div', 'legend');
+  div.innerHTML = '<h4>FDOT Districts</h4>';
+  for (const [d, color] of Object.entries(districtColors)) {
+    const count = locations.filter(l => l.d === parseInt(d)).length;
+    div.innerHTML += `<div class="district-section"><i style="background:${color}"></i>D${d} — ${districtNames[d]} (${count})</div>`;
+  }
+  return div;
+};
+legend.addTo(map);
+</script>
+</body>
+</html>
